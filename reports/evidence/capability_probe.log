@@ -4,3 +4,44 @@
 [2026-10-24T01:21:11.890Z] CloudComputer.__init__ signature: (self, *, provider: 'ProviderName | None' = None, local: 'bool | None' = None, lifetime: "Literal['ephemeral', 'persistent']" = 'ephemeral', **options: 'Unpack[CloudOptions]') -> 'None'
 [2026-10-24T01:21:14.419Z] Cleaned up computer None
 [2026-10-24T01:21:14.419Z] Probe execution failed: Cloud API returned HTTP 429. The server is limiting requests; inspect your cloud account limits before retrying, or ask Celesto support which limit applies. Request ID: 5f537ea36eaa376edc87d18d5a4702d6.
+[2026-12-03T05:22:52.122Z] === RESUME DIAGNOSIS PROBE START ===
+[2026-12-03T05:22:52.707Z] CloudComputer.__init__ signature: (self, *, provider: 'ProviderName | None' = None, local: 'bool | None' = None, lifetime: "Literal['ephemeral', 'persistent']" = 'ephemeral', **options: 'Unpack[CloudOptions]') -> 'None'
+[2026-12-03T05:22:54.101Z] Resume diagnosis probe error: CloudAPIError: Cloud API returned HTTP 402. Your trial has ended or credit has run out; add credit in the cloud dashboard. Request ID: b17bba4f28f2aac0f873b2422e18a355.
+[2026-12-03T05:22:54.108Z] Probe traceback: Traceback (most recent call last):
+[2026-12-03T05:22:54.108Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/scripts/probe_celesto.py", line 282, in probe_resume_diagnosis
+[2026-12-03T05:22:54.108Z] Probe traceback:     c.start()
+[2026-12-03T05:22:54.108Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/celesto/_telemetry.py", line 313, in wrapped
+[2026-12-03T05:22:54.108Z] Probe traceback:     return function(*args, **kwargs)
+[2026-12-03T05:22:54.108Z] Probe traceback:            ^^^^^^^^^^^^^^^^^^^^^^^^^
+[2026-12-03T05:22:54.109Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/celesto/sdk.py", line 236, in start
+[2026-12-03T05:22:54.109Z] Probe traceback:     self._ensure_started()
+[2026-12-03T05:22:54.109Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/celesto/sdk.py", line 90, in _ensure_started
+[2026-12-03T05:22:54.109Z] Probe traceback:     self._provider.start()
+[2026-12-03T05:22:54.109Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/celesto/_cloud.py", line 615, in start
+[2026-12-03T05:22:54.109Z] Probe traceback:     computer = self._call(
+[2026-12-03T05:22:54.109Z] Probe traceback:                ^^^^^^^^^^^
+[2026-12-03T05:22:54.109Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/celesto/_cloud.py", line 223, in _call
+[2026-12-03T05:22:54.110Z] Probe traceback:     response = endpoint(
+[2026-12-03T05:22:54.110Z] Probe traceback:                ^^^^^^^^^
+[2026-12-03T05:22:54.110Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/_celesto_cloud_api/api/computers/create_computer_v1_computers_post.py", line 128, in sync_detailed
+[2026-12-03T05:22:54.110Z] Probe traceback:     response = client.get_httpx_client().request(
+[2026-12-03T05:22:54.110Z] Probe traceback:                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[2026-12-03T05:22:54.110Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/httpx/_client.py", line 837, in request
+[2026-12-03T05:22:54.110Z] Probe traceback:     return self.send(request, auth=auth, follow_redirects=follow_redirects)
+[2026-12-03T05:22:54.110Z] Probe traceback:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[2026-12-03T05:22:54.111Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/httpx/_client.py", line 926, in send
+[2026-12-03T05:22:54.111Z] Probe traceback:     response = self._send_handling_auth(
+[2026-12-03T05:22:54.111Z] Probe traceback:                ^^^^^^^^^^^^^^^^^^^^^^^^^
+[2026-12-03T05:22:54.111Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/httpx/_client.py", line 954, in _send_handling_auth
+[2026-12-03T05:22:54.111Z] Probe traceback:     response = self._send_handling_redirects(
+[2026-12-03T05:22:54.111Z] Probe traceback:                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[2026-12-03T05:22:54.111Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/httpx/_client.py", line 1011, in _send_handling_redirects
+[2026-12-03T05:22:54.111Z] Probe traceback:     raise exc
+[2026-12-03T05:22:54.112Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/httpx/_client.py", line 994, in _send_handling_redirects
+[2026-12-03T05:22:54.112Z] Probe traceback:     hook(response)
+[2026-12-03T05:22:54.112Z] Probe traceback:   File "/Users/rushikesh/Celesto Hackathon/.venv/lib/python3.12/site-packages/celesto/_cloud.py", line 209, in check_response
+[2026-12-03T05:22:54.112Z] Probe traceback:     raise self._api_error(
+[2026-12-03T05:22:54.112Z] Probe traceback: celesto.exceptions.CloudAPIError: Cloud API returned HTTP 402. Your trial has ended or credit has run out; add credit in the cloud dashboard. Request ID: b17bba4f28f2aac0f873b2422e18a355.
+[2026-12-03T05:22:54.112Z] Cleaned up computer None
+[2026-12-03T05:22:54.112Z] === RESUME DIAGNOSIS PROBE END ===
+[2026-12-03T05:22:54.112Z] Resume diagnosis result: {"resume_ok": false, "error": "CloudAPIError: Cloud API returned HTTP 402. Your trial has ended or credit has run out; add credit in the cloud dashboard. Request ID: b17bba4f28f2aac0f873b2422e18a355."}

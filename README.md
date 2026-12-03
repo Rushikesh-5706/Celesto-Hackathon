@@ -400,11 +400,13 @@ reprobox queue --until 13:00
 1. Fixtures are authored test cases, not live GitHub pull requests. This ensures reproducible ground-truth assertions across controlled bug categories.
 2. The free trial enforces a limit of 2 new sandboxes per hour. The concurrency test accurately documents this platform constraint.
 3. The `callbacks` argument is documented in Python SDK guides but raised `unexpected keyword argument` on `_CloudComputer`, so the safety hook runs in the control plane.
+4. On 3 Dec 2026 (the day of the interview), `python -m reprobox sweep --list-account` succeeded with 0 computers, but creating a sandbox in the resume diagnosis probe failed with `CloudAPIError: Cloud API returned HTTP 402. Your trial has ended or credit has run out; add credit in the cloud dashboard. Request ID: b17bba4f28f2aac0f873b2422e18a355.` (recorded in `reports/evidence/capability_probe.log`). Because the Celesto account could not create sandboxes on 3 Dec 2026, all live sandbox evidence in the repository is from 23 and 24 Oct 2026.
 
 ## Notes for the Celesto team
 
 1. The `coding-agent` template should be documented as the recommended template for code agent workloads; the default Ubuntu 24.04 image does not include Python 3 or pip.
 2. The `callbacks` argument raised `unexpected keyword argument` on `_CloudComputer` in SDK 0.1.8.
+3. On 3 Dec 2026, `CloudComputer(lifetime="persistent", template_id="coding-agent").start()` returned `CloudAPIError: Cloud API returned HTTP 402. Your trial has ended or credit has run out; add credit in the cloud dashboard. Request ID: b17bba4f28f2aac0f873b2422e18a355.` (logged in `reports/evidence/capability_probe.log`), so live resume testing could not proceed.
 
 ## Credits and license
 

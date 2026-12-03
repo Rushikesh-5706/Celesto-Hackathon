@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import argparse
 import inspect
 import json
 import os
 import secrets
 import sys
 import time
+import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,6 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 PROBE_LOG = Path(__file__).resolve().parents[1] / "reports" / "evidence" / "capability_probe.log"
 PROBE_LOG.parent.mkdir(parents=True, exist_ok=True)
-_log_fh = PROBE_LOG.open("w", encoding="utf-8")
 
 
 def ts() -> str:
@@ -26,7 +27,8 @@ def ts() -> str:
 def log(msg: str) -> None:
     line = f"[{ts()}] {msg}"
     print(line, flush=True)
-    print(line, file=_log_fh, flush=True)
+    with PROBE_LOG.open("a", encoding="utf-8") as fh:
+        print(line, file=fh, flush=True)
 
 
 def cleanup(computer: Any) -> None:
@@ -265,7 +267,101 @@ def probe_p9_llm() -> dict[str, Any]:
         }
 
 
-def main() -> int:
+def probe_resume_diagnosis() -> dict[str, Any]:
+    """Create a persistent CloudComputer, stop it, wait, resume it, and record full errors."""
+    log("=== RESUME DIAGNOSIS PROBE START ===")
+    from celesto import CloudComputer
+
+    sig = str(inspect.signature(CloudComputer.__init__))
+    log(f"CloudComputer.__init__ signature: {sig}")
+
+    c = None
+    try:
+        t0 = time.monotonic()
+        c = CloudComputer(lifetime="persistent", template_id="coding-agent")
+        c.start()
+        boot_s = time.monotonic() - t0
+        log(f"Created persistent CloudComputer: id={c.id} boot_s={boot_s:.3f}")
+
+        token = secrets.token_hex(8)
+        expected = f"marker-{token}"
+        c.run(
+            f"mkdir -p /workspace/persist && printf '{expected}' > /workspace/persist/marker.txt && sync",
+            timeout=30,
+        )
+        verify_pre = c.run("cat /workspace/persist/marker.txt", timeout=30)
+        log(
+            f"Pre-stop cat /workspace/persist/marker.txt: exit_code={verify_pre.exit_code} "
+            f"stdout={verify_pre.stdout.strip()!r} stderr={verify_pre.stderr.strip()!r}"
+        )
+
+        t_stop0 = time.monotonic()
+        c.stop()
+        stop_s = time.monotonic() - t_stop0
+        log(f"stop() succeeded in {stop_s:.3f}s")
+
+        wait_s = 5
+        log(f"Waiting {wait_s}s before calling resume()...")
+        time.sleep(wait_s)
+
+        t_res0 = time.monotonic()
+        try:
+            c.resume()
+            resume_s = time.monotonic() - t_res0
+            log(f"resume() succeeded in {resume_s:.3f}s")
+        except Exception as exc:
+            resume_s = time.monotonic() - t_res0
+            log(f"resume() failed after {resume_s:.3f}s: {type(exc).__name__}: {exc}")
+            log(f"resume() repr: {exc!r}")
+            for tb_line in traceback.format_exc().rstrip().splitlines():
+                log(f"resume() traceback: {tb_line}")
+            return {
+                "computer_id": c.id,
+                "boot_s": round(boot_s, 3),
+                "stop_s": round(stop_s, 3),
+                "resume_ok": False,
+                "resume_s": round(resume_s, 3),
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+
+        post_read = c.run("cat /workspace/persist/marker.txt", timeout=30)
+        survived = post_read.stdout.strip() == expected
+        log(
+            f"Post-resume cat /workspace/persist/marker.txt: exit_code={post_read.exit_code} "
+            f"stdout={post_read.stdout.strip()!r} survived={survived}"
+        )
+        return {
+            "computer_id": c.id,
+            "boot_s": round(boot_s, 3),
+            "stop_s": round(stop_s, 3),
+            "resume_ok": True,
+            "resume_s": round(resume_s, 3),
+            "marker_survived": survived,
+        }
+    except Exception as exc:
+        log(f"Resume diagnosis probe error: {type(exc).__name__}: {exc}")
+        for tb_line in traceback.format_exc().rstrip().splitlines():
+            log(f"Probe traceback: {tb_line}")
+        return {"resume_ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    finally:
+        cleanup(c)
+        log("=== RESUME DIAGNOSIS PROBE END ===")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Probe Celesto Cloud capabilities")
+    parser.add_argument(
+        "--resume-diagnose",
+        action="store_true",
+        help="Run only the persistent CloudComputer stop/resume diagnosis probe",
+    )
+    args = parser.parse_args(argv)
+
+    if args.resume_diagnose:
+        res = probe_resume_diagnosis()
+        log(f"Resume diagnosis result: {json.dumps(res)}")
+        return 0 if res.get("resume_ok") else 1
+
     log("Starting Celesto and LLM capability probe")
     results = {}
 
@@ -300,8 +396,6 @@ def main() -> int:
     except Exception as exc:
         log(f"Probe execution failed: {exc}")
         return 1
-    finally:
-        _log_fh.close()
 
 
 if __name__ == "__main__":
