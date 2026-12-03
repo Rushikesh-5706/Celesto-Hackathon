@@ -82,6 +82,10 @@ class RecoveryHandler:
                     raise RuntimeError(f"Computer unready after restart: {res.stderr}")
             except Exception as exc:
                 logger.error("Failed to resume computer on attempt %d: %s", attempt, exc)
+                self.event_callback(
+                    "resume_failed",
+                    {"attempt": attempt, "error": str(exc)},
+                )
                 continue
 
             resume_ready_s = time.monotonic() - t0

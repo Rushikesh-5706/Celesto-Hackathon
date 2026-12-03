@@ -126,3 +126,32 @@ def test_recovery_rollback_raises_policy_unavailable():
     with pytest.raises(PolicyUnavailable) as exc_info:
         handler.rollback()
     assert "snapshot" in str(exc_info.value).lower() or "rollback" in str(exc_info.value).lower()
+
+
+def test_recovery_records_resume_failed_with_error_text():
+    events: list[tuple[str, dict]] = []
+    prov = MockAuditedProvider(can_resume=False)
+    handle = GuestHandle("sbx-orig12345", "cmp_orig", None)
+
+    handler = RecoveryHandler(
+        provider=prov,
+        computer=handle,
+        sandbox_name="sbx-orig12345",
+        run_id="run-recov4",
+        checkpoint_test_bytes=b"def test_foo(): assert False\n",
+        checkpoint_test_sha="deadbeef",
+        checkpoint_manifest={},
+        event_callback=lambda ev, payload: events.append((ev, payload)),
+    )
+
+    result = handler.handle_step7_failure(
+        step7_executor=lambda c: (True, "recovered in fresh", ""),
+    )
+
+    assert result.recovered is True
+    assert result.policy_applied == "fresh"
+    failed_events = [payload for ev, payload in events if ev == "resume_failed"]
+    assert len(failed_events) == 2
+    assert failed_events[0] == {"attempt": 1, "error": "Simulation: unrecoverable resume error"}
+    assert failed_events[1] == {"attempt": 2, "error": "Simulation: unrecoverable resume error"}
+    assert any(ev == "policy_escalated" for ev, _ in events)

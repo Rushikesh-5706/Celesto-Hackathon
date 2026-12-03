@@ -145,9 +145,12 @@ def sweep_orphans(
     ledger_repo: Any = None,
     list_account: bool = False,
 ) -> list[str]:
-    from reprobox.sandbox.celesto_provider import list_cloud_instances
+    if hasattr(provider, "list_instances"):
+        account_computers = provider.list_instances(limit=100)
+    else:
+        from reprobox.sandbox.celesto_provider import list_cloud_instances
 
-    account_computers, _ = list_cloud_instances(limit=100)
+        account_computers, _ = list_cloud_instances(limit=100)
     if list_account:
         print(f"Total computers in account: {len(account_computers)}")
         for comp in account_computers:

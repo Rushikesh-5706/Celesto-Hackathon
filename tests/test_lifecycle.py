@@ -44,6 +44,12 @@ class FakeLifecycleProvider:
     def exists(self, handle: GuestHandle) -> bool:
         return handle.sandbox_name in self.computers
 
+    def list_instances(self, limit: int = 100) -> list[dict[str, str]]:
+        return [
+            {"id": c.id, "name": c.name, "status": "running"}
+            for c in list(self.computers.values())[:limit]
+        ]
+
 
 def test_worker_thread_pipeline_import():
     # Defect R-C6 verification
@@ -114,12 +120,19 @@ def test_registry_tracking_and_emergency_cleanup():
     assert not prov.exists(h1)
 
 
-def test_sweep_never_deletes_id_absent_from_ledger():
+def test_sweep_never_deletes_id_absent_from_ledger(monkeypatch):
+    from reprobox.settings import settings
+
+    monkeypatch.setattr(settings, "celesto_api_key", "")
+    monkeypatch.delenv("CELESTO_API_KEY", raising=False)
+
     class MockLedger:
         def list_runs(self, limit=100):
             return [{"computer_id": "cmp_known", "state": "created"}]
 
-    # Even if cloud has unknown computers, sweep ignores them
+    # Even if provider lists unknown computers, sweep ignores ids absent from ledger
     prov = FakeLifecycleProvider()
+    unknown = prov.create("sbx-unknown123")
     deleted = sweep_orphans(prov, ledger_repo=MockLedger())
     assert len(deleted) == 0
+    assert prov.exists(unknown)
