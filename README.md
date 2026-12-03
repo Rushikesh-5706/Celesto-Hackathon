@@ -10,7 +10,7 @@ and authors pytest reproductions verified against reference fixes.
 | Model | openai/gpt-oss-120b |
 | Batch 1 (23 Oct, commit 5ae67d9) | 20 fresh sandboxes, 0 of 20 verified success (classifier bug, see below) |
 | Rerun After Fix | See `reports/evidence/BATCH1_NOTE.md` and eval table below |
-| Demo Walkthrough | [demo/walkthrough.mp4](demo/walkthrough.mp4) |
+| Demo Walkthrough | [Watch walkthrough (3 minutes or less)](https://drive.google.com/file/d/15Q3zTi1OP9RBWz4CctvmIjs7JZOsXEcC/view?usp=sharing) |
 
 ## Tooling and AI assistance
 
@@ -35,8 +35,8 @@ Reprobox uses Celesto cloud micro sandboxes for all untrusted code execution.
    - What I would have lost with subprocess.run(): A bare host subprocess would execute directly on the developer machine, exposing environment variables, SSH keys, and system storage to malicious instructions embedded in untrusted issues.
 
 2. **Persistence and Resume**:
-   - What I used: Container lifecycle management retaining disk state across mid-task Step 7 failures (`computer.stop()` and `computer.start()`).
-   - Why: Allows immediate retry of test runs without re-provisioning latency or repeating expensive model reasoning turns.
+   - What I used: Container lifecycle management attempting stop and resume across mid-task Step 7 failures (`computer.stop()` and `computer.resume()`). In the one live failure demo run, `computer.stop()` succeeded at Step 7, but both `resume()` attempts failed after about 10.5 s each without reaching `resume_verified` and disk-state retention across resume was not proven on this account.
+   - Why: Designed to allow retry of test runs without re-provisioning latency or repeating expensive model reasoning turns, though resume did not succeed in the one live attempt.
    - What I would have lost with subprocess.run(): Re-running failed steps locally leaves dirty state across retries or requires complete directory re-cloning.
 
 ### Why Celesto and not a Docker container or E2B
@@ -121,7 +121,7 @@ State definitions:
 - **FreshStart**: Deletes the guest and creates another with a new unique name (fallback only).
 - **Deleted**: Cleanup terminal state. Every path ends at Deleted.
 
-Only the Resumed path is exercised for real in graded evidence. RolledBack and FreshStart exist in code and tests but were not exercised against the real provider.
+The stop and both resume attempts were exercised in the one live failure demo run, but resume did not succeed; fresh fallback failed at creation and rollback is unsupported on the cloud provider, so fresh fallback and rollback are not shown working.
 
 ### Sequence Diagram
 
@@ -372,8 +372,6 @@ reprobox queue --until 13:00
 ├── pyproject.toml
 ├── requirements.txt
 ├── requirements-dev.txt
-├── demo/
-│   └── walkthrough.mp4
 ├── fixtures/
 │   └── cases/
 ├── logs/

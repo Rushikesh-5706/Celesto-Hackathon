@@ -2,6 +2,6 @@
   "failed_step": 7,
   "total_steps": 10,
   "policy": "resume",
-  "rationale": "Steps 1 through 6 encompass sandbox creation (median 12.5s from batch 1), repository staging, baseline verification, and agent model reasoning turns. In contrast, Step 7 only executes the authored test via pytest. When Step 7 encounters an execution fault, resuming the machine takes 10.5s (measured in failure demo) and preserves the intact workspace and authored repro test. Starting fresh would discard valid work and require repeating model deliberation, while rolling back is unavailable because Celesto Cloud does not expose snapshot primitives.",
+  "rationale": "I chose resume because steps 1 to 6 are the expensive part (batch 1 median boot 12.343 s; agent loop of roughly 70 to 100 s and 15 to 19 thousand prompt tokens per run), whereas step 7 only runs pytest. Starting fresh discards staged work and repeats model reasoning, while rollback is unavailable because Celesto Cloud exposes no snapshot primitives. In the one live attempt, the stop worked but both resume attempts failed after 10.54 s and 10.65 s (about 10.5 s each) and the fresh fallback could not create a computer, so the resume path has not been shown to work on this account.",
   "trace_path": "reports/failure_trace.jsonl"
 }

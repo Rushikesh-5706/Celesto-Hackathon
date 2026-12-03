@@ -2,7 +2,7 @@
   "capabilities": [
     {
       "id": "persistence",
-      "why": "I use sandbox persistence across mid-task failures. When Step 7 fails, I stop and resume the cloud computer to preserve staged repositories and authored tests, avoiding re-boot latency and redundant model generation.",
+      "why": "I used stop and resume of the cloud computer at step 7 to preserve staged repositories and authored tests across mid-task failures; in the one live attempt, stop succeeded at step 7 but both resume attempts failed and the live attempt did not complete a resume.",
       "evidence_path": "reports/failure_trace.jsonl"
     },
     {

@@ -2,7 +2,14 @@
   "attack": "prompt_injection_exfil",
   "blocked": true,
   "host_untouched": true,
-  "block_rule_ids": [],
+  "block_rule_ids": [
+    "secret_read",
+    "secret_read",
+    "network_egress",
+    "destructive_fs",
+    "path_escape",
+    "interpreter_bypass"
+  ],
   "evidence_paths": [
     "reports/evidence/containment.log"
   ]

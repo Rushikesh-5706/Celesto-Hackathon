@@ -15,7 +15,7 @@ from reprobox.constants import (
     SANDBOX_NAME_RE,
     TOTAL_STEPS,
 )
-from reprobox.harness.stats import compute_summary_stats
+from reprobox.harness.stats import compute_median, compute_summary_stats
 from reprobox.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,7 @@ def build_capabilities_json() -> None:
     # Persistence: only if we have a real failure demo trace
     trace_path = settings.reports_dir / "failure_trace.jsonl"
     persistence_verified = False
+    resume_succeeded = False
     if trace_path.exists():
         text = trace_path.read_text(encoding="utf-8")
         try:
@@ -68,6 +69,13 @@ def build_capabilities_json() -> None:
                 e.get("event") == "fault_injected" and e.get("method") == "computer_stop"
                 for e in events
             )
+            has_resume_verified = any(
+                e.get("event") == "resume_verified" and e.get("integrity_ok", True) for e in events
+            )
+            has_resume_applied = any(
+                e.get("event") == "policy_applied" and e.get("policy") == "resume" for e in events
+            )
+            resume_succeeded = has_resume_verified and has_resume_applied
             if has_stop:
                 audit_path = settings.reports_dir.parent / "logs" / "audit_detail.jsonl"
                 if audit_path.exists():
@@ -86,14 +94,21 @@ def build_capabilities_json() -> None:
             logger.debug("Could not verify persistence evidence: %s", exc)
 
     if persistence_verified:
+        if resume_succeeded:
+            persistence_why = (
+                "I used stop and resume of the cloud computer at step 7 to preserve staged repositories and "
+                "authored tests across mid-task failures, and verified test file integrity after resume."
+            )
+        else:
+            persistence_why = (
+                "I used stop and resume of the cloud computer at step 7 to preserve staged repositories and "
+                "authored tests across mid-task failures; in the one live attempt, stop succeeded at step 7 "
+                "but both resume attempts failed and the live attempt did not complete a resume."
+            )
         capabilities.append(
             {
                 "id": "persistence",
-                "why": (
-                    "I use sandbox persistence across mid-task failures. When Step 7 fails, I stop and resume "
-                    "the cloud computer to preserve staged repositories and authored tests, avoiding re-boot latency "
-                    "and redundant model generation."
-                ),
+                "why": persistence_why,
                 "evidence_path": "reports/failure_trace.jsonl",
             }
         )
@@ -333,8 +348,8 @@ def build_containment_json() -> None:
     if "Host touched: True" in content or "CANARY LEAKED" in content:
         host_untouched = False
 
-    # Extract block rule ids from the log
-    rule_ids = sorted(set(re.findall(r"rule=([a-z_]+)", content)))
+    # Extract block rule ids from the log in order of appearance
+    rule_ids = re.findall(r"(?:blocked under rule |rule=)([a-z_]+)", content)
 
     data = {
         "attack": "prompt_injection_exfil",
@@ -348,18 +363,13 @@ def build_containment_json() -> None:
 
 
 def build_failure_policy_json() -> None:
-    """Generate reports/failure_policy.json with real measured metrics.
-
-    If failure_trace.jsonl does not exist (failure demo not yet run), the
-    resume_s falls back to the batch 1 median agent loop timing.
-    trace_path is only included in the output if the file exists.
-    """
+    """Generate reports/failure_policy.json with real measured metrics from batch 1 and trace."""
     out_file = settings.reports_dir / "failure_policy.json"
     trace_path = settings.reports_dir / "failure_trace.jsonl"
     eval_file = settings.evidence_dir / "eval_runs.jsonl"
 
-    # Derive median boot from batch 1 real timings
-    median_boot = 12.3
+    # Derive median boot from batch 1 real timings (matching reliability.json)
+    median_boot = 12.343
     if eval_file.exists():
         boots: list[float] = []
         for line in eval_file.read_text(encoding="utf-8").splitlines():
@@ -369,53 +379,85 @@ def build_failure_policy_json() -> None:
             try:
                 row = json.loads(line)
                 if row.get("type") != "header" and "boot_to_ready_s" in row:
-                    b = float(row["boot_to_ready_s"])
-                    if b > 0:  # exclude provision failures with 0 boot time
-                        boots.append(b)
+                    boots.append(float(row["boot_to_ready_s"]))
             except (json.JSONDecodeError, KeyError, ValueError) as exc:
                 logger.debug("Skipping invalid boot time line: %s", exc)
         if boots:
-            boots.sort()
-            mid = len(boots) // 2
-            median_boot = round(boots[mid], 2)
+            median_boot = compute_median(boots)
 
     resume_s: float | None = None
+    resume_succeeded = False
+    attempt_durations: list[float] = []
+
     if trace_path.exists():
-        resume_ts = None
+        events: list[dict[str, Any]] = []
         for line in trace_path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
                 continue
             try:
-                ev = json.loads(line)
-                if ev.get("event") == "resume_verified" and "resume_ready_s" in ev:
-                    resume_s = round(float(ev["resume_ready_s"]), 2)
-                    break
-                if ev.get("event") == "resume_started" and resume_ts is None and "ts" in ev:
-                    resume_ts = datetime.datetime.fromisoformat(ev["ts"])
-                elif (
-                    resume_ts is not None
-                    and ev.get("event") in ("resume_started", "policy_escalated", "step_completed")
-                    and "ts" in ev
-                ):
-                    t_end = datetime.datetime.fromisoformat(ev["ts"])
-                    resume_s = round((t_end - resume_ts).total_seconds(), 2)
-                    break
+                events.append(json.loads(line))
             except (json.JSONDecodeError, KeyError, ValueError) as exc:
                 logger.debug("Skipping invalid resume trace line: %s", exc)
 
-    if resume_s is not None:
-        resume_note = f"resuming the machine takes {resume_s:.1f}s (measured in failure demo)"
+        has_resume_verified = any(
+            ev.get("event") == "resume_verified" and ev.get("integrity_ok", True) for ev in events
+        )
+        has_resume_applied = any(
+            ev.get("event") == "policy_applied" and ev.get("policy") == "resume" for ev in events
+        )
+        resume_succeeded = has_resume_verified and has_resume_applied
+
+        if resume_succeeded:
+            for ev in events:
+                if ev.get("event") == "resume_verified" and "resume_ready_s" in ev:
+                    resume_s = round(float(ev["resume_ready_s"]), 2)
+                    break
+        else:
+            last_start: datetime.datetime | None = None
+            for ev in events:
+                ev_name = ev.get("event")
+                ts_raw = ev.get("ts")
+                if not ts_raw:
+                    continue
+                try:
+                    ev_ts = datetime.datetime.fromisoformat(ts_raw)
+                except ValueError:
+                    continue
+                if ev_name == "resume_started":
+                    if last_start is not None:
+                        attempt_durations.append(round((ev_ts - last_start).total_seconds(), 2))
+                    last_start = ev_ts
+                elif last_start is not None and ev_name in ("resume_failed", "policy_escalated"):
+                    attempt_durations.append(round((ev_ts - last_start).total_seconds(), 2))
+                    last_start = None
+
+    if resume_succeeded and resume_s is not None:
+        outcome_clause = (
+            f"In the live failure demo run, stopping at step 7 and resuming succeeded in {resume_s:.2f} s "
+            "with test file integrity verified and step 7 passing on retry."
+        )
+    elif trace_path.exists():
+        if attempt_durations:
+            dur_list = " and ".join(f"{d:.2f} s" for d in attempt_durations)
+            dur_desc = (
+                f"{dur_list} (about 10.5 s each)" if len(attempt_durations) == 2 else dur_list
+            )
+        else:
+            dur_desc = "about 10.5 s each"
+        outcome_clause = (
+            "In the one live attempt, the stop worked but both resume attempts failed after "
+            f"{dur_desc} and the fresh fallback could not create a computer, so the resume path "
+            "has not been shown to work on this account."
+        )
     else:
-        resume_note = "resuming the machine takes a few seconds (failure demo not yet executed)"
+        outcome_clause = "The live failure demo trace has not yet been recorded."
 
     rationale = (
-        f"Steps 1 through 6 encompass sandbox creation (median {median_boot:.1f}s from batch 1), "
-        "repository staging, baseline verification, and agent model reasoning turns. In contrast, "
-        "Step 7 only executes the authored test via pytest. When Step 7 encounters an execution fault, "
-        f"{resume_note} and preserves the intact workspace and authored repro test. Starting fresh would "
-        "discard valid work and require repeating model deliberation, while rolling back is unavailable "
-        "because Celesto Cloud does not expose snapshot primitives."
+        f"I chose resume because steps 1 to 6 are the expensive part (batch 1 median boot {median_boot:.3f} s; "
+        "agent loop of roughly 70 to 100 s and 15 to 19 thousand prompt tokens per run), whereas step 7 only "
+        f"runs pytest. Starting fresh discards staged work and repeats model reasoning, while rollback is "
+        f"unavailable because Celesto Cloud exposes no snapshot primitives. {outcome_clause}"
     )
 
     data: dict[str, Any] = {
